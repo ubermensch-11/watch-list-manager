@@ -1,0 +1,153 @@
+import tkinter as tk
+from tkinter import messagebox, simpledialog
+import pandas as pd
+import numpy as np
+import os
+
+FILENAME = "watchlist.csv"
+
+def get_stars(rating):
+    full = int(rating)
+    half = 1 if rating - full >= 0.5 else 0
+    stars = "⭐" * full
+    if half:
+        stars += "½"
+    return stars
+
+def load_data():
+    if not os.path.exists(FILENAME):
+        df = pd.DataFrame(columns=["Name", "Status", "Rating"])
+        df.to_csv(FILENAME, index=False)
+    return pd.read_csv(FILENAME)
+
+def save_data(df):
+    df.to_csv(FILENAME, index=False)
+
+class WatchlistApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("🎬 Watchlist Manager")
+        self.root.geometry("650x600")
+        self.root.configure(bg="#121212")
+
+        tk.Label(root, text="🎬 Watchlist Manager",
+                 font=("Helvetica", 22, "bold"),
+                 fg="#00FFAB", bg="#121212").pack(pady=15)
+
+        tk.Label(root, text="Track what you love to watch ✨",
+                 font=("Arial", 12),
+                 fg="#AAAAAA", bg="#121212").pack(pady=5)
+
+        frame = tk.Frame(root, bg="#121212")
+        frame.pack(pady=10)
+
+        scrollbar = tk.Scrollbar(frame)
+        scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
+
+        self.listbox = tk.Listbox(frame, width=70, height=18,
+                                  bg="#1E1E1E", fg="#FFFFFF",
+                                  selectbackground="#00FFAB",
+                                  font=("Consolas", 12),
+                                  yscrollcommand=scrollbar.set)
+        self.listbox.pack()
+        scrollbar.config(command=self.listbox.yview)
+
+        btn_frame = tk.Frame(root, bg="#121212")
+        btn_frame.pack(pady=15)
+
+        self.create_button(btn_frame, "➕ Add", self.add_item, 0)
+        self.create_button(btn_frame, "📋 All", lambda: self.load_items("all"), 1)
+        self.create_button(btn_frame, "⏳ Watch Later", lambda: self.load_items("later"), 2)
+        self.create_button(btn_frame, "✔ Mark Watched", self.mark_watched, 3)
+        self.create_button(btn_frame, "🗑 Delete", self.delete_item, 4)
+
+        self.load_items()
+
+    def create_button(self, parent, text, command, col):
+        tk.Button(parent, text=text, command=command,
+                  bg="#00FFAB", fg="black",
+                  font=("Arial", 10, "bold"),
+                  width=14, height=2,
+                  relief="flat", cursor="hand2").grid(row=0, column=col, padx=6)
+
+    def load_items(self, mode="all"):
+        self.listbox.delete(0, tk.END)
+        df = load_data()
+
+        if mode == "later":
+            df = df[df["Status"] == "Not Watched"]
+
+        for _, row in df.iterrows():
+            name = row["Name"]
+            status = row["Status"]
+            rating = row["Rating"]
+
+            if status == "Watched":
+                stars = get_stars(rating)
+                text = f"🎥 {name}   ✔ {stars}"
+            else:
+                text = f"🎬 {name}   ⏳ Watch Later"
+
+            self.listbox.insert(tk.END, text)
+
+    def add_item(self):
+        df = load_data()
+        name = simpledialog.askstring("Add", "Enter movie/anime name:")
+        if not name:
+            return
+
+        watched = messagebox.askyesno("Status", "Have you watched it?")
+
+        if watched:
+            rating = simpledialog.askfloat("Rating", "Enter rating (0–5):")
+            if rating is None or rating < 0 or rating > 5:
+                messagebox.showerror("Error", "Invalid rating!")
+                return
+            new_row = pd.DataFrame([[name, "Watched", rating]],
+                                   columns=["Name", "Status", "Rating"])
+        else:
+            new_row = pd.DataFrame([[name, "Not Watched", 0]],
+                                   columns=["Name", "Status", "Rating"])
+
+        df = pd.concat([df, new_row], ignore_index=True)
+        save_data(df)
+        self.load_items()
+
+    def mark_watched(self):
+        df = load_data()
+        try:
+            index = self.listbox.curselection()[0]
+        except:
+            messagebox.showerror("Error", "Select an item!")
+            return
+
+        rating = simpledialog.askfloat("Rating", "Enter rating (0–5):")
+        if rating is None or rating < 0 or rating > 5:
+            messagebox.showerror("Error", "Invalid rating!")
+            return
+
+        df.loc[index, "Status"] = "Watched"
+        df.loc[index, "Rating"] = rating
+
+        save_data(df)
+        self.load_items()
+
+    def delete_item(self):
+        df = load_data()
+        try:
+            index = self.listbox.curselection()[0]
+        except:
+            messagebox.showerror("Error", "Select an item!")
+            return
+
+        confirm = messagebox.askyesno("Confirm", "Delete selected item?")
+        if not confirm:
+            return
+
+        df = df.drop(index).reset_index(drop=True)
+        save_data(df)
+        self.load_items()
+
+root = tk.Tk()
+app = WatchlistApp(root)
+root.mainloop()
